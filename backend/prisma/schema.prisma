@@ -1,0 +1,391 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  user
+}
+
+enum School {
+  ICDS
+  KAS
+  both
+}
+
+enum ApprovalStatus {
+  pending
+  approved
+  suspended
+}
+
+enum ProgramStatus {
+  active
+  completed
+  dropped
+  suspended
+}
+
+enum ApplicationStatus {
+  pending
+  approved
+  rejected
+}
+
+enum ExamType {
+  objective
+  written
+  mixed
+}
+
+enum ExamResultStatus {
+  passed
+  failed
+  pending_review
+}
+
+enum AnnouncementPriority {
+  normal
+  important
+  urgent
+}
+
+enum RecipientType {
+  individual
+  admin_all
+}
+
+model Batch {
+  id                  String    @id @default(uuid()) @db.Uuid
+  batch_name          String    @db.VarChar(255)
+  school              School
+  admission_open_date DateTime  @db.Date
+  admission_close_date DateTime @db.Date
+  start_date          DateTime  @db.Date
+  end_date            DateTime  @db.Date
+  is_active           Boolean   @default(true)
+  created_date        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date        DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id       String?   @db.Uuid
+  created_by          String?   @db.VarChar(255)
+  is_sample           Boolean   @default(false)
+
+  // Relations
+  created_by_user User?           @relation("BatchCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+  users          User[]
+  applications   Application[]
+
+  @@index([school])
+  @@index([is_active])
+  @@index([admission_open_date, admission_close_date])
+  @@map("batches")
+}
+
+model User {
+  id                String          @id @default(uuid()) @db.Uuid
+  email             String          @unique @db.VarChar(255)
+  password_hash     String          @db.VarChar(255)
+  full_name         String          @db.VarChar(255)
+  role              UserRole        @default(user)
+  school            School?
+  batch_id          String?         @db.Uuid
+  batch_name        String?         @db.VarChar(255)
+  approval_status   ApprovalStatus  @default(pending)
+  program_status    ProgramStatus   @default(active)
+  completed_programs String[]       @default([])
+  admin_notes       String?         @db.Text
+  viewed_approval   Boolean         @default(false)
+  created_date      DateTime        @default(now()) @db.Timestamptz(6)
+  updated_date      DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id     String?         @db.Uuid
+  created_by        String?         @db.VarChar(255)
+
+  // Relations
+  batch                    Batch?              @relation(fields: [batch_id], references: [id], onDelete: SetNull)
+  created_by_user          User?               @relation("UserCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+  created_users            User[]              @relation("UserCreatedBy")
+  application              Application?
+  attendances              Attendance[]
+  exam_results             ExamResult[]
+  sent_messages            Message[]           @relation("MessageSender")
+  received_messages        Message[]           @relation("MessageRecipient")
+  messages                 Message[]           @relation("UserMessages")
+  created_batches          Batch[]             @relation("BatchCreatedBy")
+  created_examinations     Examination[]
+  created_announcements    Announcement[]
+  created_resources        Resource[]
+  created_site_settings    SiteSetting[]
+  uploaded_assets          Asset[]
+  created_applications     Application[]       @relation("ApplicationCreatedBy")
+  created_attendances      Attendance[]        @relation("AttendanceCreatedBy")
+  created_exam_results     ExamResult[]        @relation("ExamResultCreatedBy")
+
+  @@index([email])
+  @@index([role])
+  @@index([school])
+  @@index([batch_id])
+  @@index([approval_status])
+  @@map("users")
+}
+
+model Application {
+  id                      String            @id @default(uuid()) @db.Uuid
+  user_id                 String            @unique @db.Uuid
+  school                  School
+  title                   String?           @db.VarChar(20)
+  surname                 String            @db.VarChar(255)
+  other_names             String            @db.VarChar(255)
+  picture_url             String?           @db.Text
+  email                   String            @db.VarChar(255)
+  phone                   String?           @db.VarChar(50)
+  address_line            String?           @db.Text
+  city                    String            @db.VarChar(255)
+  region                  String?           @db.VarChar(255)
+  country                 String            @db.VarChar(255)
+  born_again_status       String            @db.VarChar(100)
+  church_established_status String          @db.VarChar(100)
+  church_name             String?           @db.VarChar(255)
+  occupation_type         String?           @db.VarChar(20)
+  profession              String?           @db.VarChar(255)
+  why_applying            String            @db.Text
+  agreed_to_terms         Boolean           @default(false)
+  status                  ApplicationStatus @default(pending)
+  admin_notes             String?           @db.Text
+  batch_id                String?           @db.Uuid
+  batch_name              String?           @db.VarChar(255)
+  processed               Boolean           @default(false)
+  created_date            DateTime          @default(now()) @db.Timestamptz(6)
+  updated_date            DateTime          @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id           String?           @db.Uuid
+  created_by              String?           @db.VarChar(255)
+  is_sample               Boolean           @default(false)
+
+  // Relations
+  user          User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  batch         Batch?  @relation(fields: [batch_id], references: [id], onDelete: SetNull)
+  created_by_user User? @relation("ApplicationCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([user_id])
+  @@index([email])
+  @@index([school])
+  @@index([status])
+  @@index([batch_id])
+  @@map("applications")
+}
+
+model Attendance {
+  id              String    @id @default(uuid()) @db.Uuid
+  student_name    String    @db.VarChar(255)
+  student_email   String    @db.VarChar(255)
+  school          School
+  check_in_time   DateTime  @db.Timestamptz(6)
+  check_out_time  DateTime? @db.Timestamptz(6)
+  latitude        String?   @db.VarChar(50)
+  longitude       String?   @db.VarChar(50)
+  location_address String?  @db.Text
+  session_date    DateTime  @db.Date
+  photo_url       String?   @db.Text
+  created_date    DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id   String?   @db.Uuid
+  created_by      String?   @db.VarChar(255)
+  is_sample       Boolean   @default(false)
+
+  // Relations
+  student         User    @relation(fields: [student_email], references: [email], onDelete: Cascade)
+  created_by_user User?   @relation("AttendanceCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([student_email])
+  @@index([school])
+  @@index([session_date])
+  @@index([check_in_time])
+  @@map("attendances")
+}
+
+model Examination {
+  id                      String    @id @default(uuid()) @db.Uuid
+  title                   String    @db.VarChar(255)
+  school                  School
+  description             String?   @db.Text
+  exam_type               ExamType
+  duration_minutes        Int
+  total_marks             Decimal?  @db.Decimal(10, 2)
+  passing_marks           Decimal   @db.Decimal(10, 2)
+  questions               Json      @db.JsonB
+  is_active               Boolean   @default(true)
+  assigned_batches        String[]  @default([])
+  assigned_to             String[]  @default([])
+  show_results_immediately Boolean  @default(false)
+  randomize_questions     Boolean  @default(false)
+  randomize_options       Boolean  @default(false)
+  created_date            DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date            DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id           String?     @db.Uuid
+  created_by              String?     @db.VarChar(255)
+  is_sample               Boolean     @default(false)
+
+  // Relations
+  created_by_user User?        @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+  exam_results    ExamResult[]
+
+  @@index([school])
+  @@index([is_active])
+  @@index([exam_type])
+  @@map("examinations")
+}
+
+model ExamResult {
+  id                String          @id @default(uuid()) @db.Uuid
+  exam_id           String          @db.Uuid
+  exam_title        String          @db.VarChar(255)
+  student_name      String          @db.VarChar(255)
+  student_email     String          @db.VarChar(255)
+  score             Decimal         @db.Decimal(10, 2)
+  total_marks       Decimal         @db.Decimal(10, 2)
+  percentage        Decimal         @db.Decimal(5, 2)
+  status            ExamResultStatus @default(pending_review)
+  answers           Json            @db.JsonB
+  time_taken_minutes Int
+  completed_date    DateTime        @db.Timestamptz(6)
+  created_date      DateTime        @default(now()) @db.Timestamptz(6)
+  updated_date      DateTime        @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id     String?         @db.Uuid
+  created_by        String?         @db.VarChar(255)
+  is_sample         Boolean         @default(false)
+
+  // Relations
+  exam            Examination @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+  student         User        @relation(fields: [student_email], references: [email], onDelete: Cascade)
+  created_by_user User?       @relation("ExamResultCreatedBy", fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([exam_id])
+  @@index([student_email])
+  @@index([status])
+  @@index([completed_date])
+  @@map("exam_results")
+}
+
+model Announcement {
+  id            String              @id @default(uuid()) @db.Uuid
+  title         String              @db.VarChar(255)
+  content       String              @db.Text
+  school        School
+  priority      AnnouncementPriority @default(normal)
+  batch_ids     String[]            @default([])
+  is_active     Boolean             @default(true)
+  created_date  DateTime            @default(now()) @db.Timestamptz(6)
+  updated_date  DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id String?            @db.Uuid
+  created_by    String?             @db.VarChar(255)
+  is_sample     Boolean             @default(false)
+
+  // Relations
+  created_by_user User? @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([school])
+  @@index([is_active])
+  @@index([priority])
+  @@index([created_date])
+  @@map("announcements")
+}
+
+model Message {
+  id                String        @id @default(uuid()) @db.Uuid
+  sender_name       String        @db.VarChar(255)
+  sender_email      String        @db.VarChar(255)
+  recipient_name    String        @db.VarChar(255)
+  recipient_email   String        @db.VarChar(255)
+  recipient_type    RecipientType @default(individual)
+  subject           String        @db.VarChar(500)
+  content           String        @db.Text
+  is_read           Boolean       @default(false)
+  parent_message_id String?       @db.Uuid
+  message_type      String?       @db.VarChar(20)
+  created_date      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_date      DateTime      @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id     String?       @db.Uuid
+  created_by        String?       @db.VarChar(255)
+  is_sample         Boolean       @default(false)
+
+  // Relations
+  sender            User      @relation("MessageSender", fields: [sender_email], references: [email], onDelete: Cascade)
+  recipient         User      @relation("MessageRecipient", fields: [recipient_email], references: [email], onDelete: Cascade)
+  parent_message    Message?  @relation("MessageReplies", fields: [parent_message_id], references: [id], onDelete: SetNull)
+  replies           Message[] @relation("MessageReplies")
+  created_by_user   User?     @relation("UserMessages", fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([sender_email])
+  @@index([recipient_email])
+  @@index([is_read])
+  @@index([parent_message_id])
+  @@index([created_date])
+  @@index([message_type])
+  @@map("messages")
+}
+
+model Resource {
+  id            String    @id @default(uuid()) @db.Uuid
+  title         String    @db.VarChar(255)
+  description   String?   @db.Text
+  category      String    @db.VarChar(100)
+  school        School
+  file_url      String    @db.Text
+  is_active     Boolean   @default(true)
+  created_date  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date  DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id String?   @db.Uuid
+  created_by    String?   @db.VarChar(255)
+  is_sample     Boolean   @default(false)
+
+  // Relations
+  created_by_user User? @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@index([school])
+  @@index([category])
+  @@index([is_active])
+  @@map("resources")
+}
+
+model SiteSetting {
+  id            String    @id @default(uuid()) @db.Uuid
+  setting_key   String    @unique @db.VarChar(100)
+  setting_value String    @db.Text
+  setting_type  String    @default("text") @db.VarChar(50)
+  created_date  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date  DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  created_by_id String?   @db.Uuid
+  created_by    String?   @db.VarChar(255)
+  is_sample     Boolean   @default(false)
+
+  // Relations
+  created_by_user User? @relation(fields: [created_by_id], references: [id], onDelete: SetNull)
+
+  @@map("site_settings")
+}
+
+model Asset {
+  id            String    @id @default(uuid()) @db.Uuid
+  file_name     String    @db.VarChar(255)
+  file_url      String    @db.Text
+  file_type     String?   @db.VarChar(100)
+  file_size     BigInt?
+  uploaded_by   String?   @db.VarChar(255)
+  created_date  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_date  DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  is_sample     Boolean   @default(false)
+
+  // Relations
+  uploader User? @relation(fields: [uploaded_by], references: [email], onDelete: SetNull)
+
+  @@index([uploaded_by])
+  @@index([file_type])
+  @@map("assets")
+}
